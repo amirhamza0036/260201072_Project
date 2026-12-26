@@ -154,3 +154,100 @@ void initGame() {
     for (int index = 0; index < 5; index++) addCar();
     for (int index = 0; index < 4; index++) spawnPassenger();
 }
+void checkOvertake(int rowMove, int columnMove) {
+    if (overtakeCool > 0) return;
+    bool sawCar = false;
+    if (columnMove != 0) {
+        for (int index = 0; index < carCount; index++) {
+            if (cars[index].c == taxiC && (cars[index].r == taxiR - 1 || cars[index].r == taxiR + 1))
+                sawCar = true;
+        }
+    } else {
+        for (int index = 0; index < carCount; index++) {
+            if (cars[index].r == taxiR && (cars[index].c == taxiC - 1 || cars[index].c == taxiC + 1))
+                sawCar = true;
+        }
+    }
+    if (sawCar) {
+        score += 1;
+        overtakeCool = 20;
+    }
+}
+
+void tryMovePlayer(int rowMove, int columnMove) {
+    lastTaxiTick = tick;
+    int newRow = taxiR + rowMove;
+    int newColumn = taxiC + columnMove;
+    if (newRow < 0 || newRow >= N || newColumn < 0 || newColumn >= N) return;
+
+    if (board[newRow][newColumn] == 1) return;
+
+    if (board[newRow][newColumn] == 2 || board[newRow][newColumn] == 3) {
+        if (taxiColor == 0) score -= 2;
+        else score -= 4;
+        return;
+    }
+
+    if (carAt(newRow, newColumn) != -1) {
+        if (taxiColor == 0) score -= 3;
+        else score -= 2;
+        return;
+    }
+
+    if (waitingPassengerAt(newRow, newColumn) != -1) {
+        score -= 5;
+        return;
+    }
+
+    taxiR = newRow;
+    taxiC = newColumn;
+    totalMoves++;
+    checkOvertake(rowMove, columnMove);
+}
+
+bool pickupPassenger() {
+    if (carriedIndex != -1) return false;
+    int rowStep[4] = {-1, 1, 0, 0};
+    int columnStep[4] = {0, 0, -1, 1};
+    for (int direction = 0; direction < 4; direction++) {
+        int nearRow = taxiR + rowStep[direction];
+        int nearColumn = taxiC + columnStep[direction];
+        int passengerIndex = waitingPassengerAt(nearRow, nearColumn);
+        if (passengerIndex != -1) {
+            pass[passengerIndex].waiting = false;
+            carriedIndex = passengerIndex;
+            int tries = 0;
+            while (tries < 1000) {
+                tries++;
+                int dropRow = rand() % N;
+                int dropColumn = rand() % N;
+                if (board[dropRow][dropColumn] != 0) continue;
+                if (dropRow == pass[passengerIndex].r && dropColumn == pass[passengerIndex].c) continue;
+                pass[passengerIndex].dr = dropRow;
+                pass[passengerIndex].dc = dropColumn;
+                break;
+            }
+            if (countWaiting() < 3) spawnPassenger();
+            return true;
+        }
+    }
+    return false;
+}
+
+void dropPassenger() {
+    if (carriedIndex == -1) return;
+    int passengerIndex = carriedIndex;
+    if (taxiR == pass[passengerIndex].dr && taxiC == pass[passengerIndex].dc) {
+        score += 10;
+        dropped++;
+        pass[passengerIndex].active = false;
+        pass[passengerIndex].waiting = false;
+        carriedIndex = -1;
+
+        if (dropped % 2 == 0) {
+            addCar();
+            if (carDelay > 3) carDelay--;
+            cout << "speed up! carDelay = " << carDelay << ", cars = " << carCount << endl;
+        }
+    }
+}
