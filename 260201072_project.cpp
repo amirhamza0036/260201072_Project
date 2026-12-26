@@ -1,0 +1,156 @@
+// Name: Amir Hamza
+// Student ID: 260201072
+// Section: CS07-B
+
+#include "util.h"
+#include <iostream>
+#include <string>
+#include <cstdlib>
+using namespace std;
+
+extern const int N;
+extern const int CELL;
+extern const int BX;
+extern const int BY;
+extern const int GAME_TICKS;
+extern const int MAXPASS;
+extern const int MAXCARS;
+
+extern int board[20][20];
+
+struct Car {
+    int r, c;
+    int dr, dc;
+    int col;
+    int moveCount;
+};
+
+struct Passenger {
+    int r, c;
+    int dr, dc;
+    bool waiting;
+    bool active;
+};
+
+extern Car* cars;
+extern Passenger* pass;
+extern int carCount;
+extern int carriedIndex;
+
+extern const int OVER;
+extern int state;
+
+extern int taxiR;
+extern int taxiC;
+extern int taxiColor;
+extern string playerName;
+extern int score;
+extern int dropped;
+extern int tick;
+extern int timeLeft;
+extern int lastTaxiTick;
+extern int pendingR, pendingC;
+extern bool autoMode;
+extern int autoWait;
+extern int carDelay;
+extern int taxiDelay;
+extern int overtakeCool;
+extern int totalMoves;
+
+void genBoard();
+void placeObstacles();
+void addCar();
+int carAt(int row, int column);
+void updateLeaderboard(string playerNameText, int finalScore);
+
+inline int cellX(int column) { return BX + column * CELL; }
+inline int cellY(int row) { return BY + (N - 1 - row) * CELL; }
+
+int waitingPassengerAt(int row, int column) {
+    for (int index = 0; index < MAXPASS; index++) {
+        if (pass[index].active && pass[index].waiting && pass[index].r == row && pass[index].c == column) return index;
+    }
+    return -1;
+}
+
+int countWaiting() {
+    int total = 0;
+    for (int index = 0; index < MAXPASS; index++)
+        if (pass[index].active && pass[index].waiting) total++;
+    return total;
+}
+
+bool canWalkCell(int row, int column) {
+    if (row < 0 || row >= N || column < 0 || column >= N) return false;
+    if (board[row][column] != 0) return false;
+    if (carAt(row, column) != -1) return false;
+    if (waitingPassengerAt(row, column) != -1) return false;
+    return true;
+}
+void spawnPassenger() {
+    int slot = -1;
+    for (int index = 0; index < MAXPASS; index++) {
+        if (!pass[index].active) { slot = index; break; }
+    }
+    if (slot == -1) return;
+
+    int tries = 0;
+    while (tries < 1000) {
+        tries++;
+        int row = rand() % N;
+        int column = rand() % N;
+        if (board[row][column] != 0) continue;
+        if (row == taxiR && column == taxiC) continue;
+        if (carAt(row, column) != -1) continue;
+        if (waitingPassengerAt(row, column) != -1) continue;
+        pass[slot].r = row;
+        pass[slot].c = column;
+        pass[slot].dr = 0;
+        pass[slot].dc = 0;
+        pass[slot].waiting = true;
+        pass[slot].active = true;
+        return;
+    }
+}
+
+void initGame() {
+    cout << "starting new game, " << playerName << endl;
+    genBoard();
+    placeObstacles();
+
+    taxiR = 0;
+    taxiC = 0;
+    score = 0;
+    dropped = 0;
+    tick = 0;
+    timeLeft = GAME_TICKS;
+    lastTaxiTick = -100;
+    pendingR = 0;
+    pendingC = 0;
+    carriedIndex = -1;
+    autoMode = false;
+    autoWait = 0;
+    overtakeCool = 0;
+    totalMoves = 0;
+
+    if (taxiColor == 1) taxiDelay = 3;
+    else taxiDelay = 5;
+
+    carDelay = 8;
+
+    if (cars != NULL) { delete[] cars; cars = NULL; }
+    if (pass != NULL) { delete[] pass; pass = NULL; }
+    cars = new Car[MAXCARS];
+    pass = new Passenger[MAXPASS];
+    carCount = 0;
+
+    for (int index = 0; index < MAXPASS; index++) {
+        pass[index].active = false;
+        pass[index].waiting = false;
+        pass[index].r = 0; pass[index].c = 0;
+        pass[index].dr = 0; pass[index].dc = 0;
+    }
+
+    for (int index = 0; index < 5; index++) addCar();
+    for (int index = 0; index < 4; index++) spawnPassenger();
+}
